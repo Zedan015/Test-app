@@ -1,0 +1,13 @@
+[package]
+name = "korean_brain_game"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+android-activity = { version = "0.6", features = ["native-activity"] }
+android_logger = "0.14"
+log = "0.4"
+ndk-sys = "0.5"
