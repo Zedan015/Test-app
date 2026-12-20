@@ -24,6 +24,133 @@ impl Rect {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Theme {
+    Dark,
+    Light,
+}
+
+struct Palette {
+    bg_top: u32,
+    bg_bottom: u32,
+    hud_bar: u32,
+    card_prompt: u32,
+    tile_idle: u32,
+    tile_border: u32,
+    tile_ok: u32,
+    tile_bad: u32,
+    life_on: u32,
+    life_off: u32,
+    text_rgb: u32,
+    popup_bg: u32,
+    dim_overlay: u32,
+    info_btn: u32,
+}
+
+#[derive(Clone, Copy)]
+struct WordInfo {
+    word: &'static str,
+    pronunciation: &'static str,
+    description: &'static str,
+}
+
+const WORD_INFO: &[WordInfo] = &[
+    WordInfo {
+        word: "안녕하세요",
+        pronunciation: "an-nyeong-ha-se-yo",
+        description: "Standard polite greeting.",
+    },
+    WordInfo {
+        word: "감사합니다",
+        pronunciation: "gam-sa-ham-ni-da",
+        description: "Polite way to say thank you.",
+    },
+    WordInfo {
+        word: "죄송합니다",
+        pronunciation: "joe-song-ham-ni-da",
+        description: "Polite apology.",
+    },
+    WordInfo {
+        word: "잠시만요",
+        pronunciation: "jam-si-man-yo",
+        description: "Excuse me / wait a second.",
+    },
+    WordInfo {
+        word: "어디예요?",
+        pronunciation: "eo-di-ye-yo?",
+        description: "Asking where something is.",
+    },
+    WordInfo {
+        word: "네, 알겠어요",
+        pronunciation: "ne, al-ge-sseo-yo",
+        description: "Yes, I understand.",
+    },
+    WordInfo {
+        word: "물 주세요",
+        pronunciation: "mul ju-se-yo",
+        description: "Asking for water.",
+    },
+    WordInfo {
+        word: "아이스 아메리카노 한 잔 주세요",
+        pronunciation: "a-i-seu a-me-ri-ka-no han jan ju-se-yo",
+        description: "Ordering an iced Americano.",
+    },
+    WordInfo {
+        word: "카드 되나요?",
+        pronunciation: "ka-deu doe-na-yo?",
+        description: "Asking if card payment works.",
+    },
+    WordInfo {
+        word: "이거 얼마예요?",
+        pronunciation: "i-geo eol-ma-ye-yo?",
+        description: "Asking the price of an item.",
+    },
+    WordInfo {
+        word: "화장실이 어디예요?",
+        pronunciation: "hwa-jang-sil-i eo-di-ye-yo?",
+        description: "Asking where the restroom is.",
+    },
+    WordInfo {
+        word: "영수증 주세요",
+        pronunciation: "yeong-su-jeung ju-se-yo",
+        description: "Asking for a receipt.",
+    },
+    WordInfo {
+        word: "잘 먹었습니다",
+        pronunciation: "jal meo-geot-seum-ni-da",
+        description: "Said after finishing a meal.",
+    },
+    WordInfo {
+        word: "잘 먹겠습니다",
+        pronunciation: "jal meok-get-seum-ni-da",
+        description: "Said before starting a meal.",
+    },
+    WordInfo {
+        word: "배고파요",
+        pronunciation: "bae-go-pa-yo",
+        description: "Saying you are hungry.",
+    },
+    WordInfo {
+        word: "역이 어디예요?",
+        pronunciation: "yeog-i eo-di-ye-yo?",
+        description: "Asking where the station is.",
+    },
+    WordInfo {
+        word: "몇 시예요?",
+        pronunciation: "myeot si-ye-yo?",
+        description: "Asking what time it is.",
+    },
+    WordInfo {
+        word: "괜찮아요",
+        pronunciation: "gwaen-cha-na-yo",
+        description: "It is okay / I am fine.",
+    },
+];
+
+fn lookup_word(word: &str) -> Option<&'static WordInfo> {
+    WORD_INFO.iter().find(|w| w.word == word)
+}
+
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
 #[derive(Clone, Copy)]
 struct Prompt {
@@ -94,6 +221,8 @@ struct Game {
     cursor: usize,
     last_picked: Option<usize>,
     flash: Flash,
+    theme: Theme,
+    popup: Option<&'static WordInfo>,
 }
 
 impl Game {
@@ -107,7 +236,16 @@ impl Game {
             cursor: 0,
             last_picked: None,
             flash: Flash::None,
+            theme: Theme::Dark,
+            popup: None,
         }
+    }
+
+    fn toggle_theme(&mut self) {
+        self.theme = match self.theme {
+            Theme::Dark => Theme::Light,
+            Theme::Light => Theme::Dark,
+        };
     }
 
     fn current(&self) -> &'static Prompt {
@@ -239,23 +377,43 @@ const fn rgba(r: u8, g: u8, b: u8, a: u8) -> u32 {
 }
 
 #[cfg(target_os = "android")]
-const BG_DARK: u32 = rgba(18, 22, 33, 255);
-#[cfg(target_os = "android")]
-const HUD_BAR: u32 = rgba(30, 38, 56, 255);
-#[cfg(target_os = "android")]
-const CARD_PROMPT: u32 = rgba(42, 54, 78, 255);
-#[cfg(target_os = "android")]
-const TILE_IDLE: u32 = rgba(52, 66, 94, 255);
-#[cfg(target_os = "android")]
-const TILE_BORDER: u32 = rgba(120, 150, 205, 255);
-#[cfg(target_os = "android")]
-const TILE_OK: u32 = rgba(36, 158, 107, 255);
-#[cfg(target_os = "android")]
-const TILE_BAD: u32 = rgba(196, 62, 74, 255);
-#[cfg(target_os = "android")]
-const LIFE_ON: u32 = rgba(235, 94, 109, 255);
-#[cfg(target_os = "android")]
-const LIFE_OFF: u32 = rgba(70, 80, 100, 255);
+#[allow(dead_code)]
+fn palette_for(theme: Theme) -> Palette {
+    match theme {
+        Theme::Dark => Palette {
+            bg_top: rgba(16, 22, 38, 255),
+            bg_bottom: rgba(34, 24, 58, 255),
+            hud_bar: rgba(24, 30, 48, 255),
+            card_prompt: rgba(40, 50, 76, 255),
+            tile_idle: rgba(52, 64, 94, 255),
+            tile_border: rgba(120, 150, 210, 255),
+            tile_ok: rgba(36, 158, 107, 255),
+            tile_bad: rgba(196, 62, 74, 255),
+            life_on: rgba(235, 94, 109, 255),
+            life_off: rgba(70, 80, 100, 255),
+            text_rgb: ((255) << 24) | ((255) << 16) | ((248) << 8) | 245,
+            popup_bg: rgba(28, 34, 52, 255),
+            dim_overlay: rgba(0, 0, 0, 160),
+            info_btn: rgba(78, 106, 165, 255),
+        },
+        Theme::Light => Palette {
+            bg_top: rgba(238, 244, 255, 255),
+            bg_bottom: rgba(215, 228, 252, 255),
+            hud_bar: rgba(255, 255, 255, 255),
+            card_prompt: rgba(255, 255, 255, 255),
+            tile_idle: rgba(246, 249, 255, 255),
+            tile_border: rgba(105, 132, 188, 255),
+            tile_ok: rgba(38, 168, 112, 255),
+            tile_bad: rgba(212, 70, 82, 255),
+            life_on: rgba(230, 78, 95, 255),
+            life_off: rgba(205, 212, 225, 255),
+            text_rgb: ((255) << 24) | ((46) << 16) | ((30) << 8) | 24,
+            popup_bg: rgba(255, 255, 255, 255),
+            dim_overlay: rgba(15, 22, 38, 120),
+            info_btn: rgba(88, 124, 198, 255),
+        },
+    }
+}
 
 #[cfg(target_os = "android")]
 fn tile_rects(width: i32, height: i32) -> [Rect; 3] {
@@ -386,6 +544,35 @@ impl SurfaceWriter<'_> {
         let y = bounds.y + (bounds.h - entry.h as i32) / 2;
         self.blit_entry(atlas, entry, x, y);
     }
+
+    fn fill_gradient(&mut self, top: u32, bottom: u32) {
+        for y in 0..self.height {
+            let t = if self.height > 1 {
+                y as u32 * 255 / (self.height as u32 - 1)
+            } else {
+                0
+            };
+            let tr = top & 0xff;
+            let tg = (top >> 8) & 0xff;
+            let tb = (top >> 16) & 0xff;
+            let br = bottom & 0xff;
+            let bg = (bottom >> 8) & 0xff;
+            let bb = (bottom >> 16) & 0xff;
+            let r = tr + ((br as i32 - tr as i32) * t as i32 / 255) as u32;
+            let g = tg + ((bg as i32 - tg as i32) * t as i32 / 255) as u32;
+            let b = tb + ((bb as i32 - tb as i32) * t as i32 / 255) as u32;
+            let color = (0xff << 24) | (b << 16) | (g << 8) | r;
+            self.fill_rect(
+                Rect {
+                    x: 0,
+                    y,
+                    w: self.width,
+                    h: 1,
+                },
+                color,
+            );
+        }
+    }
 }
 
 #[cfg(target_os = "android")]
@@ -428,15 +615,8 @@ fn render_frame(app: &AndroidApp, game: &Game, atlas: Option<&AtlasView<'_>>) {
             height: buffer.height,
             stride: buffer.stride,
         };
-        canvas.fill_rect(
-            Rect {
-                x: 0,
-                y: 0,
-                w: width,
-                h: height,
-            },
-            BG_DARK,
-        );
+        let palette = palette_for(game.theme);
+        canvas.fill_gradient(palette.bg_top, palette.bg_bottom);
 
         let pad = (width / 16).max(20);
         let hud_h = (height / 10).max(96);
@@ -447,13 +627,13 @@ fn render_frame(app: &AndroidApp, game: &Game, atlas: Option<&AtlasView<'_>>) {
                 w: width,
                 h: hud_h,
             },
-            HUD_BAR,
+            palette.hud_bar,
         );
         for level in 1..=3_u8 {
             let color = if level <= game.unlocked {
-                TILE_OK
+                palette.tile_ok
             } else {
-                LIFE_OFF
+                palette.life_off
             };
             canvas.fill_rect(
                 Rect {
@@ -474,10 +654,30 @@ fn render_frame(app: &AndroidApp, game: &Game, atlas: Option<&AtlasView<'_>>) {
                     h: (hud_h - pad * 2).max(18),
                 },
                 if life < game.lives as i32 {
-                    LIFE_ON
+                    palette.life_on
                 } else {
-                    LIFE_OFF
+                    palette.life_off
                 },
+            );
+        }
+
+        let theme_w = (width / 5).clamp(140, 220);
+        let theme_rect = Rect {
+            x: width - pad - theme_w,
+            y: pad,
+            w: theme_w,
+            h: (hud_h - pad * 2).max(18),
+        };
+        canvas.fill_rect(theme_rect, palette.info_btn);
+        canvas.stroke_rect(theme_rect, 2, palette.tile_border);
+        if let Some(atlas) = atlas {
+            canvas.draw_phrase(
+                atlas,
+                match game.theme {
+                    Theme::Dark => "DARK",
+                    Theme::Light => "LIGHT",
+                },
+                theme_rect,
             );
         }
 
@@ -487,27 +687,111 @@ fn render_frame(app: &AndroidApp, game: &Game, atlas: Option<&AtlasView<'_>>) {
             w: width - pad * 2,
             h: (height as f32 * 0.24) as i32,
         };
-        canvas.fill_rect(prompt_rect, CARD_PROMPT);
-        canvas.stroke_rect(prompt_rect, 3, TILE_BORDER);
+        canvas.fill_rect(prompt_rect, palette.card_prompt);
+        canvas.stroke_rect(prompt_rect, 3, palette.tile_border);
         let prompt = game.current();
         if let Some(atlas) = atlas {
             canvas.draw_phrase(atlas, prompt.english, prompt_rect);
+            if let Some(info) = lookup_word(prompt.korean) {
+                let pronunciation_bounds = Rect {
+                    y: prompt_rect.y + prompt_rect.h * 5 / 12,
+                    h: prompt_rect.h / 4,
+                    ..prompt_rect
+                };
+                canvas.draw_phrase(atlas, info.pronunciation, pronunciation_bounds);
+            }
+            let korean_bounds = Rect {
+                y: prompt_rect.y + prompt_rect.h * 2 / 3,
+                h: prompt_rect.h / 3,
+                ..prompt_rect
+            };
+            canvas.draw_phrase(atlas, prompt.korean, korean_bounds);
         }
 
         for (i, rect) in tile_rects(width, height).into_iter().enumerate() {
             let color = if game.last_picked == Some(i) {
                 match game.flash {
-                    Flash::Correct => TILE_OK,
-                    Flash::Wrong => TILE_BAD,
-                    Flash::None => TILE_IDLE,
+                    Flash::Correct => palette.tile_ok,
+                    Flash::Wrong => palette.tile_bad,
+                    Flash::None => palette.tile_idle,
                 }
             } else {
-                TILE_IDLE
+                palette.tile_idle
             };
             canvas.fill_rect(rect, color);
-            canvas.stroke_rect(rect, 3, TILE_BORDER);
+            canvas.stroke_rect(rect, 3, palette.tile_border);
             if let Some(atlas) = atlas {
                 canvas.draw_phrase(atlas, prompt.choices[i], rect);
+                let info_size = (rect.h / 5).clamp(48, 84);
+                let info_rect = Rect {
+                    x: rect.x + rect.w - info_size - 12,
+                    y: rect.y + 12,
+                    w: info_size,
+                    h: info_size,
+                };
+                canvas.fill_rect(info_rect, palette.info_btn);
+                canvas.draw_phrase(atlas, "?", info_rect);
+            }
+        }
+
+        if let Some(info) = game.popup {
+            canvas.fill_rect(
+                Rect {
+                    x: 0,
+                    y: 0,
+                    w: width,
+                    h: height,
+                },
+                palette.dim_overlay,
+            );
+            let popup_w = (width - pad * 2).clamp(260, 760);
+            let popup_h = (height * 55 / 100).clamp(420, 760);
+            let popup = Rect {
+                x: (width - popup_w) / 2,
+                y: (height - popup_h) / 2,
+                w: popup_w,
+                h: popup_h,
+            };
+            canvas.fill_rect(popup, palette.popup_bg);
+            canvas.stroke_rect(popup, 4, palette.tile_border);
+            if let Some(atlas) = atlas {
+                canvas.draw_phrase(
+                    atlas,
+                    info.word,
+                    Rect {
+                        y: popup.y + popup.h / 8,
+                        h: popup.h / 5,
+                        ..popup
+                    },
+                );
+                canvas.draw_phrase(
+                    atlas,
+                    info.pronunciation,
+                    Rect {
+                        y: popup.y + popup.h * 30 / 100,
+                        h: popup.h / 6,
+                        ..popup
+                    },
+                );
+                canvas.draw_phrase(
+                    atlas,
+                    info.description,
+                    Rect {
+                        y: popup.y + popup.h * 48 / 100,
+                        h: popup.h / 5,
+                        ..popup
+                    },
+                );
+                let close_w = (popup.w / 4).clamp(120, 220);
+                let close_h = (popup.h / 8).clamp(72, 96);
+                let close = Rect {
+                    x: popup.x + popup.w - close_w - 24,
+                    y: popup.y + popup.h - close_h - 24,
+                    w: close_w,
+                    h: close_h,
+                };
+                canvas.fill_rect(close, palette.info_btn);
+                canvas.draw_phrase(atlas, "CLOSE", close);
             }
         }
 
@@ -533,11 +817,54 @@ fn handle_input(app: &AndroidApp, game: &mut Game) {
                 }) {
                     let x = pointer.x() as i32;
                     let y = pointer.y() as i32;
-                    if let Some(choice) = tile_rects(width, height)
-                        .iter()
-                        .position(|rect| rect.contains(x, y))
-                    {
-                        game.submit_choice(choice);
+                    let pad = (width / 16).max(20);
+                    let hud_h = (height / 10).max(96);
+                    let theme_w = (width / 5).clamp(140, 220);
+                    let theme_rect = Rect {
+                        x: width - pad - theme_w,
+                        y: pad,
+                        w: theme_w,
+                        h: (hud_h - pad * 2).max(18),
+                    };
+
+                    if game.popup.is_some() {
+                        game.popup = None;
+                    } else {
+                        if theme_rect.contains(x, y) {
+                            game.toggle_theme();
+                        } else {
+                            let prompt_rect = Rect {
+                                x: pad,
+                                y: hud_h + pad,
+                                w: width - pad * 2,
+                                h: (height as f32 * 0.24) as i32,
+                            };
+                            if prompt_rect.contains(x, y) {
+                                if let Some(info) = lookup_word(game.current().korean) {
+                                    game.popup = Some(info);
+                                }
+                            } else if let Some(choice) = tile_rects(width, height)
+                                .iter()
+                                .position(|rect| rect.contains(x, y))
+                            {
+                                let rect = tile_rects(width, height)[choice];
+                                let info_size = (rect.h / 5).clamp(48, 84);
+                                let info_rect = Rect {
+                                    x: rect.x + rect.w - info_size - 12,
+                                    y: rect.y + 12,
+                                    w: info_size,
+                                    h: info_size,
+                                };
+                                if info_rect.contains(x, y) {
+                                    if let Some(info) = lookup_word(game.current().choices[choice])
+                                    {
+                                        game.popup = Some(info);
+                                    }
+                                } else {
+                                    game.submit_choice(choice);
+                                }
+                            }
+                        }
                     }
                 }
             }

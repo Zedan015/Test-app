@@ -32,6 +32,29 @@ jobs:
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
       - name: Bake Hangul atlas
         run: cargo run --release --manifest-path tools/bake_atlas/Cargo.toml -- assets/NotoSansKR-Regular.ttf src/hangul_atlas.bin
+      - name: Generate launcher icon
+        run: |
+          mkdir -p res/mipmap-xxxhdpi
+          python3 - <<'PY'
+          import struct, zlib
+          from pathlib import Path
+          w = h = 192
+          raw = bytearray()
+          for y in range(h):
+              raw.append(0)
+              for x in range(w):
+                  dx = (x - 96) / 96
+                  dy = (y - 96) / 96
+                  ring = max(0.0, 1.0 - (dx * dx + dy * dy) ** 0.5)
+                  raw.extend((int(50 + ring * 30), int(78 + ring * 35), int(150 + ring * 55), 255))
+          def chunk(kind, data):
+              return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xffffffff)
+          png = b"\x89PNG\r\n\x1a\n"
+          png += chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0))
+          png += chunk(b"IDAT", zlib.compress(bytes(raw)))
+          png += chunk(b"IEND", b"")
+          Path("res/mipmap-xxxhdpi/ic_launcher.png").write_bytes(png)
+          PY
       - name: Build native library
         run: |
           cargo install cargo-ndk --locked
@@ -45,11 +68,12 @@ jobs:
           cat > "$work/AndroidManifest.xml" <<'EOF'
           <manifest xmlns:android="http://schemas.android.com/apk/res/android"
               package="com.zedan.koreanbraingame"
-              android:versionCode="1"
-              android:versionName="0.1.0">
+              android:versionCode="2"
+              android:versionName="0.0.0.1">
               <uses-sdk android:minSdkVersion="23" android:targetSdkVersion="28" />
               <application android:hasCode="false" android:extractNativeLibs="true"
                   android:label="Korean Brain Game"
+                  android:icon="@mipmap/ic_launcher"
                   android:theme="@android:style/Theme.Material.NoActionBar">
                   <activity android:name="android.app.NativeActivity"
                       android:exported="true"
@@ -67,6 +91,7 @@ jobs:
           "$build_tools/aapt" package -f \
             -M "$work/AndroidManifest.xml" \
             -I "$ANDROID_HOME/platforms/android-35/android.jar" \
+            -S res \
             -F "$work/app-unsigned.apk"
           cp target/aarch64-linux-android/release/libkorean_brain_game.so \
             "$work/staging/lib/arm64-v8a/"

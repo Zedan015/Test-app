@@ -32,7 +32,7 @@ cargo install cargo-ndk --locked
 cargo ndk -t arm64-v8a build --release
 ```
 
-The Android APK packaging and signing steps are maintained in [`.github/workflows/build-apk.yml`](.github/workflows/build-apk.yml). Run that workflow from the **Actions** tab to produce a downloadable CI artifact. Pushing a version tag such as `v0.1.0` builds the APK and publishes a GitHub release with the APK and its SHA-256 checksum.
+The Android APK packaging and signing steps are maintained in [`.github/workflows/build-apk.yml`](.github/workflows/build-apk.yml). Run that workflow from the **Actions** tab to produce a downloadable CI artifact. Pushing a version tag such as `v0.0.0.1` builds the APK and publishes a GitHub release with the APK and its SHA-256 checksum.
 
 ## Licensing
 
