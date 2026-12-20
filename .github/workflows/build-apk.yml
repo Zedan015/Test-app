@@ -3,6 +3,7 @@ name: Build Android APK
 on:
   push:
     branches: [main]
+    tags: ["v*"]
   pull_request:
   workflow_dispatch:
 
@@ -18,14 +19,13 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-      - uses: android-actions/setup-android@v3
-        with:
-          packages: platform-tools
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android
       - name: Install Android SDK build tools
         run: |
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager "platform-tools"
           sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
       - name: Bake Hangul atlas
@@ -78,7 +78,29 @@ jobs:
             --ks-pass pass:android --key-pass pass:android \
             --out app-release.apk "$work/app-aligned.apk"
           "$build_tools/apksigner" verify app-release.apk
+          sha256sum app-release.apk > app-release.apk.sha256
       - uses: actions/upload-artifact@v4
         with:
           name: korean-brain-game-apk
-          path: app-release.apk
+          path: |
+            app-release.apk
+            app-release.apk.sha256
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: korean-brain-game-apk
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            app-release.apk app-release.apk.sha256 \
+            --title "Korean Brain Game $GITHUB_REF_NAME" \
+            --notes-file .github/release-notes.md

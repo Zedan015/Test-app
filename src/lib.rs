@@ -118,7 +118,7 @@ impl Game {
             self.streak += 1;
             self.score = self.score.saturating_add(100 + self.streak.min(5) * 15);
             self.cursor += 1;
-            if self.streak >= 2 && self.unlocked < 3 {
+            if self.streak >= u32::from(self.unlocked) * 2 && self.unlocked < 3 {
                 self.unlocked += 1;
                 self.level = self.unlocked;
                 self.cursor = 0;
@@ -551,5 +551,38 @@ fn android_main(app: AndroidApp) {
         if running {
             render_frame(&app, &game, atlas.as_ref());
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Game;
+
+    #[test]
+    fn each_level_requires_two_consecutive_correct_answers_to_advance() {
+        let mut game = Game::new();
+
+        game.submit_choice(0);
+        assert_eq!(game.level, 1);
+        game.submit_choice(1);
+        assert_eq!(game.level, 2);
+
+        game.submit_choice(1);
+        assert_eq!(game.level, 2);
+        game.submit_choice(0);
+        assert_eq!(game.level, 3);
+    }
+
+    #[test]
+    fn incorrect_answer_resets_progress_toward_next_level() {
+        let mut game = Game::new();
+
+        game.submit_choice(0);
+        game.submit_choice(0);
+        assert_eq!(game.level, 1);
+        assert_eq!(game.streak, 0);
+
+        game.submit_choice(1);
+        assert_eq!(game.level, 1);
     }
 }
