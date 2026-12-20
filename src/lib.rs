@@ -1,9 +1,14 @@
+#[cfg(target_os = "android")]
 use android_activity::input::{InputEvent, MotionAction};
+#[cfg(target_os = "android")]
 use android_activity::{AndroidApp, InputStatus, MainEvent, PollEvent};
+#[cfg(target_os = "android")]
 use std::time::Duration;
 
+#[cfg(target_os = "android")]
 const ATLAS_BIN: &[u8] = include_bytes!("hangul_atlas.bin");
 
+#[cfg(target_os = "android")]
 #[derive(Clone, Copy)]
 struct Rect {
     x: i32,
@@ -12,12 +17,14 @@ struct Rect {
     h: i32,
 }
 
+#[cfg(target_os = "android")]
 impl Rect {
     fn contains(self, px: i32, py: i32) -> bool {
         px >= self.x && px < self.x + self.w && py >= self.y && py < self.y + self.h
     }
 }
 
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
 #[derive(Clone, Copy)]
 struct Prompt {
     level: u8,
@@ -26,6 +33,7 @@ struct Prompt {
     choices: [&'static str; 3],
 }
 
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
 const BANK: [Prompt; 6] = [
     Prompt {
         level: 1,
@@ -76,6 +84,7 @@ enum Flash {
     Wrong,
 }
 
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
 struct Game {
     level: u8,
     unlocked: u8,
@@ -131,6 +140,7 @@ impl Game {
     }
 }
 
+#[cfg(target_os = "android")]
 #[derive(Clone, Copy)]
 struct AtlasEntry {
     x: u32,
@@ -139,6 +149,7 @@ struct AtlasEntry {
     h: u32,
 }
 
+#[cfg(target_os = "android")]
 struct AtlasView<'a> {
     width: u32,
     height: u32,
@@ -148,14 +159,17 @@ struct AtlasView<'a> {
     data: &'a [u8],
 }
 
+#[cfg(target_os = "android")]
 fn read_u32_le(data: &[u8], off: usize) -> u32 {
     u32::from_le_bytes(data[off..off + 4].try_into().unwrap())
 }
 
+#[cfg(target_os = "android")]
 fn read_u64_le(data: &[u8], off: usize) -> u64 {
     u64::from_le_bytes(data[off..off + 8].try_into().unwrap())
 }
 
+#[cfg(target_os = "android")]
 fn fnv1a_64(bytes: &[u8]) -> u64 {
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
     for &b in bytes {
@@ -165,6 +179,7 @@ fn fnv1a_64(bytes: &[u8]) -> u64 {
     h
 }
 
+#[cfg(target_os = "android")]
 impl<'a> AtlasView<'a> {
     fn parse(data: &'a [u8]) -> Option<Self> {
         if data.len() < 16 || &data[0..4] != b"KATL" {
@@ -218,20 +233,31 @@ impl<'a> AtlasView<'a> {
     }
 }
 
+#[cfg(target_os = "android")]
 const fn rgba(r: u8, g: u8, b: u8, a: u8) -> u32 {
     ((a as u32) << 24) | ((b as u32) << 16) | ((g as u32) << 8) | (r as u32)
 }
 
+#[cfg(target_os = "android")]
 const BG_DARK: u32 = rgba(18, 22, 33, 255);
+#[cfg(target_os = "android")]
 const HUD_BAR: u32 = rgba(30, 38, 56, 255);
+#[cfg(target_os = "android")]
 const CARD_PROMPT: u32 = rgba(42, 54, 78, 255);
+#[cfg(target_os = "android")]
 const TILE_IDLE: u32 = rgba(52, 66, 94, 255);
+#[cfg(target_os = "android")]
 const TILE_BORDER: u32 = rgba(120, 150, 205, 255);
+#[cfg(target_os = "android")]
 const TILE_OK: u32 = rgba(36, 158, 107, 255);
+#[cfg(target_os = "android")]
 const TILE_BAD: u32 = rgba(196, 62, 74, 255);
+#[cfg(target_os = "android")]
 const LIFE_ON: u32 = rgba(235, 94, 109, 255);
+#[cfg(target_os = "android")]
 const LIFE_OFF: u32 = rgba(70, 80, 100, 255);
 
+#[cfg(target_os = "android")]
 fn tile_rects(width: i32, height: i32) -> [Rect; 3] {
     let pad = (width / 16).max(20);
     let tile_w = (width - pad * 2).max(120);
@@ -260,6 +286,7 @@ fn tile_rects(width: i32, height: i32) -> [Rect; 3] {
     ]
 }
 
+#[cfg(target_os = "android")]
 struct SurfaceWriter<'a> {
     pixels: &'a mut [u32],
     width: i32,
@@ -267,6 +294,7 @@ struct SurfaceWriter<'a> {
     stride: i32,
 }
 
+#[cfg(target_os = "android")]
 impl SurfaceWriter<'_> {
     fn fill_rect(&mut self, rect: Rect, color: u32) {
         let x0 = rect.x.max(0);
@@ -360,6 +388,7 @@ impl SurfaceWriter<'_> {
     }
 }
 
+#[cfg(target_os = "android")]
 fn render_frame(app: &AndroidApp, game: &Game, atlas: Option<&AtlasView<'_>>) {
     let Some(native_window) = app.native_window() else {
         return;
@@ -486,6 +515,7 @@ fn render_frame(app: &AndroidApp, game: &Game, atlas: Option<&AtlasView<'_>>) {
     }
 }
 
+#[cfg(target_os = "android")]
 fn handle_input(app: &AndroidApp, game: &mut Game) {
     let Ok(mut events) = app.input_events_iter() else {
         return;
@@ -519,6 +549,7 @@ fn handle_input(app: &AndroidApp, game: &mut Game) {
 }
 
 #[no_mangle]
+#[cfg(target_os = "android")]
 fn android_main(app: AndroidApp) {
     android_logger::init_once(
         android_logger::Config::default().with_max_level(log::LevelFilter::Info),
