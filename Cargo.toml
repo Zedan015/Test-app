@@ -1,16 +1,16 @@
 [package]
 name = "korean_brain_game"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 
 [lib]
-crate-type = ["cdylib"]
+crate-type = ["cdylib", "rlib"]
 
-[dependencies]
+[target.'cfg(target_os = "android")'.dependencies]
 android-activity = { version = "0.6", features = ["native-activity"] }
 android_logger = "0.14"
 log = "0.4"
-ndk-sys = "0.5"
+ndk-sys = "0.6"
 
 [package.metadata.android]
 package = "com.zedan.koreanbraingame"

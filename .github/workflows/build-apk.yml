@@ -11,7 +11,25 @@ permissions:
   contents: read
 
 jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Check formatting
+        run: cargo fmt --check
+      - name: Build atlas generator
+        run: cargo build --release --manifest-path tools/bake_atlas/Cargo.toml
+      - name: Run unit tests
+        run: cargo test --locked
+      - name: Run clippy
+        run: cargo clippy --all-targets --locked -- -D warnings
+
   build:
+    needs: test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -25,59 +43,65 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: android-arm64
       - name: Install Android SDK build tools
         run: |
           yes | sdkmanager --licenses >/dev/null
           sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
-      - name: Bake Hangul atlas
-        run: cargo run --release --manifest-path tools/bake_atlas/Cargo.toml -- assets/NotoSansKR-Regular.ttf src/hangul_atlas.bin
-      - name: Generate launcher icon
+      - name: Verify glyph atlas is up to date
         run: |
-          mkdir -p res/mipmap-xxxhdpi
-          python3 - <<'PY'
-          import struct, zlib
-          from pathlib import Path
-          w = h = 192
-          raw = bytearray()
-          for y in range(h):
-              raw.append(0)
-              for x in range(w):
-                  dx = (x - 96) / 96
-                  dy = (y - 96) / 96
-                  ring = max(0.0, 1.0 - (dx * dx + dy * dy) ** 0.5)
-                  raw.extend((int(50 + ring * 30), int(78 + ring * 35), int(150 + ring * 55), 255))
-          def chunk(kind, data):
-              return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xffffffff)
-          png = b"\x89PNG\r\n\x1a\n"
-          png += chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0))
-          png += chunk(b"IDAT", zlib.compress(bytes(raw)))
-          png += chunk(b"IEND", b"")
-          Path("res/mipmap-xxxhdpi/ic_launcher.png").write_bytes(png)
-          PY
+          cargo run --release --manifest-path tools/bake_atlas/Cargo.toml -- \
+            assets/NotoSansKR-Regular.ttf src/glyph_atlas.bin 52 src
       - name: Build native library
+        env:
+          CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS: "-C link-arg=-Wl,-z,max-page-size=16384"
         run: |
           cargo install cargo-ndk --locked
-          cargo ndk -t arm64-v8a build --release
+          cargo ndk -t arm64-v8a build --release --locked
       - name: Package and sign APK
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           build_tools="$ANDROID_HOME/build-tools/35.0.0"
           work="$RUNNER_TEMP/apk"
           mkdir -p "$work/staging/lib/arm64-v8a"
-          cat > "$work/AndroidManifest.xml" <<'EOF'
+
+          cargo_version="$(awk -F '"' '/^version = / { print $2; exit }' Cargo.toml)"
+          if [[ "${GITHUB_REF:-}" == refs/tags/v* ]]; then
+            version_name="${GITHUB_REF_NAME#v}"
+          else
+            version_name="$cargo_version"
+          fi
+          IFS=. read -r major minor patch _ <<< "${version_name}.0.0"
+          major="${major//[^0-9]/}"; minor="${minor//[^0-9]/}"; patch="${patch//[^0-9]/}"
+          version_code="$(( ${major:-0} * 10000 + ${minor:-0} * 100 + ${patch:-0} ))"
+          if (( version_code < 3 )); then
+            version_code=3
+          fi
+
+          cat > "$work/AndroidManifest.xml" <<EOF
           <manifest xmlns:android="http://schemas.android.com/apk/res/android"
               package="com.zedan.koreanbraingame"
-              android:versionCode="2"
-              android:versionName="0.0.0.1">
-              <uses-sdk android:minSdkVersion="23" android:targetSdkVersion="28" />
-              <application android:hasCode="false" android:extractNativeLibs="true"
+              android:versionCode="${version_code}"
+              android:versionName="${version_name}">
+              <uses-sdk android:minSdkVersion="23" android:targetSdkVersion="34" />
+              <application android:hasCode="false"
+                  android:extractNativeLibs="true"
+                  android:allowBackup="false"
                   android:label="Korean Brain Game"
                   android:icon="@mipmap/ic_launcher"
                   android:theme="@android:style/Theme.Material.NoActionBar">
                   <activity android:name="android.app.NativeActivity"
                       android:exported="true"
-                      android:screenOrientation="portrait">
+                      android:screenOrientation="portrait"
+                      android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode">
                       <meta-data android:name="android.app.lib_name"
                           android:value="korean_brain_game" />
                       <intent-filter>
@@ -88,6 +112,7 @@ jobs:
               </application>
           </manifest>
           EOF
+
           "$build_tools/aapt" package -f \
             -M "$work/AndroidManifest.xml" \
             -I "$ANDROID_HOME/platforms/android-35/android.jar" \
@@ -96,13 +121,29 @@ jobs:
           cp target/aarch64-linux-android/release/libkorean_brain_game.so \
             "$work/staging/lib/arm64-v8a/"
           (cd "$work/staging" && zip -q -r "$work/app-unsigned.apk" lib)
-          "$build_tools/zipalign" -f 4 "$work/app-unsigned.apk" "$work/app-aligned.apk"
-          keytool -genkeypair -v -keystore "$work/debug.keystore" \
-            -storepass android -keypass android -alias androiddebugkey \
-            -keyalg RSA -keysize 2048 -validity 10000 \
-            -dname "CN=Android Debug,O=Android,C=US"
-          "$build_tools/apksigner" sign --ks "$work/debug.keystore" \
-            --ks-pass pass:android --key-pass pass:android \
+          "$build_tools/zipalign" -f -p 4 "$work/app-unsigned.apk" "$work/app-aligned.apk"
+
+          if [[ -n "${ANDROID_KEYSTORE_BASE64}" && -n "${ANDROID_KEYSTORE_PASSWORD}" && -n "${ANDROID_KEY_ALIAS}" ]]; then
+            echo "${ANDROID_KEYSTORE_BASE64}" | base64 -d > "$work/release.keystore"
+            ks_path="$work/release.keystore"
+            ks_pass="$ANDROID_KEYSTORE_PASSWORD"
+            key_pass="${ANDROID_KEY_PASSWORD:-$ANDROID_KEYSTORE_PASSWORD}"
+            key_alias="$ANDROID_KEY_ALIAS"
+          else
+            keytool -genkeypair -v -keystore "$work/debug.keystore" \
+              -storepass android -keypass android -alias androiddebugkey \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+            ks_path="$work/debug.keystore"
+            ks_pass="android"
+            key_pass="android"
+            key_alias="androiddebugkey"
+          fi
+
+          "$build_tools/apksigner" sign --ks "$ks_path" \
+            --ks-key-alias "$key_alias" \
+            --ks-pass "pass:$ks_pass" \
+            --key-pass "pass:$key_pass" \
             --out app-release.apk "$work/app-aligned.apk"
           "$build_tools/apksigner" verify app-release.apk
           sha256sum app-release.apk > app-release.apk.sha256
@@ -112,6 +153,7 @@ jobs:
           path: |
             app-release.apk
             app-release.apk.sha256
+
   release:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: build
