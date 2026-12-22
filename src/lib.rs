@@ -226,23 +226,23 @@ mod android_app {
                                 dirty = true;
                             }
                         }
-                        MainEvent::InitWindow {} => {
+                        MainEvent::InitWindow { .. } => {
                             has_window = true;
                             configured_size = None;
                             dirty = true;
                         }
-                        MainEvent::TerminateWindow {} => {
+                        MainEvent::TerminateWindow { .. } => {
                             has_window = false;
                             configured_size = None;
                         }
-                        MainEvent::WindowResized {}
-                        | MainEvent::ContentRectChanged {}
-                        | MainEvent::InsetsChanged {}
-                        | MainEvent::ConfigChanged {} => {
+                        MainEvent::WindowResized { .. }
+                        | MainEvent::ContentRectChanged { .. }
+                        | MainEvent::InsetsChanged { .. }
+                        | MainEvent::ConfigChanged { .. } => {
                             configured_size = None;
                             dirty = true;
                         }
-                        MainEvent::RedrawNeeded {} => {
+                        MainEvent::RedrawNeeded { .. } => {
                             dirty = true;
                         }
                         MainEvent::GainedFocus => {
